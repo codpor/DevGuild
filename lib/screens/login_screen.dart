@@ -150,6 +150,9 @@ class _LoginScreenState extends State<LoginScreen>
                                 labelText: AppStrings.passwordLabel,
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
+                                  tooltip: _obscurePassword
+                                      ? 'Tampilkan password'
+                                      : 'Sembunyikan password',
                                   icon: Icon(_obscurePassword
                                       ? Icons.visibility_off_outlined
                                       : Icons.visibility_outlined),

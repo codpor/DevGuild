@@ -175,6 +175,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               labelText: AppStrings.passwordLabel,
                               prefixIcon: const Icon(Icons.lock_outline),
                               suffixIcon: IconButton(
+                                tooltip: _obscurePassword
+                                    ? 'Tampilkan password'
+                                    : 'Sembunyikan password',
                                 icon: Icon(
                                   _obscurePassword
                                       ? Icons.visibility_off_outlined
@@ -199,6 +202,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               labelText: AppStrings.confirmPasswordLabel,
                               prefixIcon: const Icon(Icons.lock_clock_outlined),
                               suffixIcon: IconButton(
+                                tooltip: _obscureConfirm
+                                    ? 'Tampilkan konfirmasi password'
+                                    : 'Sembunyikan konfirmasi password',
                                 icon: Icon(
                                   _obscureConfirm
                                       ? Icons.visibility_off_outlined

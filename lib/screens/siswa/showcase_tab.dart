@@ -100,6 +100,7 @@ class ShowcaseTab extends StatelessWidget {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Tutup formulir karya',
                       onPressed: () => Navigator.pop(ctx),
                       icon: const Icon(Icons.close),
                     ),

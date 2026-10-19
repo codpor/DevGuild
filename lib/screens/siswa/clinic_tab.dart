@@ -192,6 +192,7 @@ class _ClinicTabState extends State<ClinicTab> {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Tutup formulir tiket',
                       onPressed: () => Navigator.pop(ctx),
                       icon: const Icon(Icons.close),
                     ),

@@ -60,3 +60,5 @@ kegagalan penyimpanan, konflik revisi, dan penutupan/pembukaan database file nya
 `storage_ui_test.dart` memeriksa tampilan gagal membuka, gagal menyimpan, dan retry.
 `application_flows_test.dart` menguji alur siswa–guru lengkap dan regresi layar kecil.
 Hasil dan batas pengujian perangkat tercatat di [laporan pengujian alur](docs/pengujian-alur.md).
+Pengujian APK pada Pixel 7a, perbaikan label aksesibilitas, dan runner Playwright
+tercatat di [laporan Android fisik](docs/pengujian-android-2026-10-19.md).
