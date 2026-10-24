@@ -8,12 +8,14 @@ class ImageUploadField extends StatefulWidget {
   final String label;
   final ValueChanged<LocalImage?> onChanged;
   final Future<LocalImage?> Function()? pickImage;
+  final ValueChanged<bool>? onBusyChanged;
   const ImageUploadField({
     super.key,
     required this.value,
     required this.label,
     required this.onChanged,
     this.pickImage,
+    this.onBusyChanged,
   });
   @override
   State<ImageUploadField> createState() => _ImageUploadFieldState();
@@ -27,6 +29,7 @@ class _ImageUploadFieldState extends State<ImageUploadField> {
       _busy = true;
       _error = null;
     });
+    widget.onBusyChanged?.call(true);
     try {
       final image = await (widget.pickImage ?? ImagePickerService.pickImage)();
       if (!mounted) return;
@@ -39,7 +42,10 @@ class _ImageUploadFieldState extends State<ImageUploadField> {
             : 'Tidak dapat membuka gambar. Silakan coba lagi.',
       );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        widget.onBusyChanged?.call(false);
+      }
     }
   }
 

@@ -57,6 +57,18 @@ class MemoryRepository extends AppRepository {
       state.roleRequests.add(request);
 
   @override
+  List<ReplyReportModel> getAllReplyReports() => List.of(state.replyReports);
+  @override
+  void addReplyReport(ReplyReportModel report) =>
+      state.replyReports.add(report);
+  @override
+  List<RoleRevocationModel> getAllRoleRevocations() =>
+      List.of(state.roleRevocations);
+  @override
+  void addRoleRevocation(RoleRevocationModel revocation) =>
+      state.roleRevocations.add(revocation);
+
+  @override
   List<UserModel> getLeaderboard() =>
       getAllSiswa()..sort((a, b) => b.poin.compareTo(a.poin));
   @override

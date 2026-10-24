@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'theme.dart';
+import 'screens/splash_screen.dart';
 import 'constants/app_strings.dart';
 import 'repositories/local_repository.dart';
 import 'widgets/storage_banner.dart';
@@ -51,30 +52,9 @@ class _DevGuildBootstrapState extends State<DevGuildBootstrap> {
       return MaterialApp(
         title: AppStrings.appName,
         theme: AppTheme.lightTheme,
-        home: Scaffold(
-          body: Center(
-            child: snapshot.hasError
-                ? Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('Data lokal tidak dapat dibuka.'),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Periksa penyimpanan perangkat atau izin browser. Data yang ada tetap dipertahankan.',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () => setState(_open),
-                          child: const Text('Coba lagi'),
-                        ),
-                      ],
-                    ),
-                  )
-                : const CircularProgressIndicator(),
-          ),
+        debugShowCheckedModeBanner: false,
+        home: SplashScreen(
+          onRetry: snapshot.hasError ? () => setState(_open) : null,
         ),
       );
     },

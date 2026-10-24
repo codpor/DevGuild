@@ -24,17 +24,19 @@ class ProfileTab extends StatelessWidget {
       body: CustomScrollView(
         slivers: [
           // ── Hero Header
-          SliverAppBar(
-            expandedHeight: 220,
-            pinned: true,
-            automaticallyImplyLeading: false,
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: const BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                ),
-                child: SafeArea(
+          SliverToBoxAdapter(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: AppTheme.primaryGradient,
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 24,
+                  ),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Semantics(
@@ -94,6 +96,7 @@ class ProfileTab extends StatelessWidget {
                       const SizedBox(height: 10),
                       Text(
                         user.name,
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 18,
@@ -102,6 +105,7 @@ class ProfileTab extends StatelessWidget {
                       ),
                       Text(
                         user.kelas,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.8),
                           fontSize: 13,
@@ -275,6 +279,8 @@ class _RoleSwitcher extends StatelessWidget {
     final roleProvider = Provider.of<RoleProvider>(context);
     final user = authProvider.currentUser!;
     final pendingRequest = roleProvider.getPendingRequest(user.id);
+    final latestRequest = roleProvider.getLatestRequest(user.id);
+    final revocation = roleProvider.getUnresolvedRevocation(user.id);
 
     return Card(
       child: Padding(
@@ -291,38 +297,87 @@ class _RoleSwitcher extends StatelessWidget {
               'Ganti peran sesuai yang ingin kamu lakukan sekarang.',
               style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
             ),
+            if (revocation != null && currentRole == UserRole.mentee) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Akses ${revocation.revokedRole == UserRole.mentor ? "Mentor" : "Moderator"} dicabut guru. '
+                'Alasan: ${revocation.reason}\nKamu dapat mengajukan kembali untuk persetujuan guru.',
+                style: const TextStyle(color: AppTheme.error),
+              ),
+            ],
             const SizedBox(height: 14),
-            Row(
-              children: [
-                _RoleButton(
-                  label: 'Mentee',
-                  icon: '🙋',
-                  desc: 'Bertanya',
-                  role: UserRole.mentee,
-                  current: currentRole,
-                  onTap: () => roleProvider.switchToMentee(),
-                ),
-                const SizedBox(width: 8),
-                _RoleButton(
-                  label: 'Mentor',
-                  icon: '🎓',
-                  desc: 'Menjawab',
-                  role: UserRole.mentor,
-                  current: currentRole,
-                  onTap: () => _showRoleRequestDialog(context, UserRole.mentor),
-                ),
-                const SizedBox(width: 8),
-                _RoleButton(
-                  label: 'Moderator',
-                  icon: '🛡️',
-                  desc: 'Mengawasi',
-                  role: UserRole.moderator,
-                  current: currentRole,
-                  onTap: () =>
-                      _showRoleRequestDialog(context, UserRole.moderator),
-                ),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final stacked =
+                    constraints.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(12) * 24;
+                final width = stacked
+                    ? constraints.maxWidth
+                    : (constraints.maxWidth - 16) / 3;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children:
+                      <Widget>[
+                            _RoleButton(
+                              label: 'Mentee',
+                              icon: '🙋',
+                              desc: 'Bertanya',
+                              role: UserRole.mentee,
+                              current: currentRole,
+                              onTap: () => roleProvider.switchToMentee(),
+                            ),
+                            _RoleButton(
+                              label: 'Mentor',
+                              icon: '🎓',
+                              desc: 'Menjawab',
+                              role: UserRole.mentor,
+                              current: currentRole,
+                              onTap: () => _showRoleRequestDialog(
+                                context,
+                                UserRole.mentor,
+                              ),
+                            ),
+                            _RoleButton(
+                              label: 'Moderator',
+                              icon: '🛡️',
+                              desc: 'Mengawasi',
+                              role: UserRole.moderator,
+                              current: currentRole,
+                              onTap: () => _showRoleRequestDialog(
+                                context,
+                                UserRole.moderator,
+                              ),
+                            ),
+                          ]
+                          .map(
+                            (button) => SizedBox(width: width, child: button),
+                          )
+                          .toList(),
+                );
+              },
             ),
+            if (pendingRequest == null &&
+                latestRequest?.status == RoleRequestStatus.rejected) ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.error.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Permohonan menjadi ${latestRequest!.requestedRole == UserRole.mentor ? "Mentor" : "Moderator"} ditolak.\n'
+                  '${latestRequest.feedback.trim().isEmpty ? "Guru belum memberikan catatan." : "Catatan guru: ${latestRequest.feedback}"}\n'
+                  'Tinjau keputusan guru sebelum mengajukan kembali.',
+                  style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
             // ── Pending request info
             if (pendingRequest != null) ...[
               const SizedBox(height: 14),
@@ -397,174 +452,209 @@ class _RoleSwitcher extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      builder: (sheetContext) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.9,
         ),
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(
-                  isMentor ? '🎓' : '🛡️',
-                  style: const TextStyle(fontSize: 28),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
                       Text(
-                        'Menjadi $roleLabel',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        isMentor ? '🎓' : '🛡️',
+                        style: const TextStyle(fontSize: 28),
                       ),
-                      Text(
-                        isMentor
-                            ? 'Bantu teman-temanmu dengan menjawab tiket di Klinik Kode'
-                            : 'Jaga komunitas agar tetap kondusif dan produktif',
-                        style: const TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 12,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Menjadi $roleLabel',
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              isMentor
+                                  ? 'Bantu teman-temanmu dengan menjawab tiket di Klinik Kode'
+                                  : 'Jaga komunitas agar tetap kondusif dan produktif',
+                              style: const TextStyle(
+                                color: AppTheme.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
-            // ── Requirements checklist
-            const Text(
-              'Persyaratan:',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-            ),
-            const SizedBox(height: 10),
-            ...requirements.entries.map(
-              (entry) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      entry.value ? Icons.check_circle : Icons.cancel,
-                      size: 20,
-                      color: entry.value ? AppTheme.success : AppTheme.error,
+                  // ── Requirements checklist
+                  if (isMentor) ...[
+                    const Text(
+                      'Unggah karya untuk divalidasi guru. Kamu belum perlu menjawab '
+                      'tiket; akses menjawab diberikan setelah guru menyetujui '
+                      'permohonan Mentor.',
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
+                      ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        entry.key,
-                        style: TextStyle(
-                          color: entry.value
-                              ? AppTheme.textPrimary
-                              : AppTheme.error,
-                          fontWeight: entry.value
-                              ? FontWeight.normal
-                              : FontWeight.w600,
-                          fontSize: 13,
+                    const SizedBox(height: 12),
+                  ],
+                  const Text(
+                    'Persyaratan:',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                  const SizedBox(height: 10),
+                  ...requirements.entries.map(
+                    (entry) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            entry.value ? Icons.check_circle : Icons.cancel,
+                            size: 20,
+                            color: entry.value
+                                ? AppTheme.success
+                                : AppTheme.error,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              entry.key,
+                              style: TextStyle(
+                                color: entry.value
+                                    ? AppTheme.textPrimary
+                                    : AppTheme.error,
+                                fontWeight: entry.value
+                                    ? FontWeight.normal
+                                    : FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (!canApply) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.error.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppTheme.error.withValues(alpha: 0.2),
                         ),
                       ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: AppTheme.error,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Kamu belum memenuhi semua persyaratan. Terus berkontribusi untuk memenuhinya!',
+                              style: TextStyle(
+                                color: AppTheme.error,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Tutup'),
                     ),
                   ],
-                ),
+
+                  if (canApply) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.success.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppTheme.success.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle_outline,
+                            size: 16,
+                            color: AppTheme.success,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Semua persyaratan terpenuhi! Permohonanmu akan dikirim ke guru untuk disetujui.',
+                              style: TextStyle(
+                                color: AppTheme.success,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        final result = roleProvider.submitRoleRequest(role);
+                        if (result is Failure<RoleRequestModel>) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(result.message),
+                              backgroundColor: AppTheme.error,
+                            ),
+                          );
+                          return;
+                        }
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Permohonan menjadi $roleLabel berhasil dikirim! Menunggu persetujuan guru.',
+                            ),
+                            backgroundColor: AppTheme.success,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.send, size: 18),
+                      label: Text('Ajukan Permohonan $roleLabel'),
+                    ),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-
-            if (!canApply) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.error.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppTheme.error.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.info_outline, size: 16, color: AppTheme.error),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Kamu belum memenuhi semua persyaratan. Terus berkontribusi untuk memenuhinya!',
-                        style: TextStyle(color: AppTheme.error, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              OutlinedButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Tutup'),
-              ),
-            ],
-
-            if (canApply) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.success.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AppTheme.success.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline,
-                      size: 16,
-                      color: AppTheme.success,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Semua persyaratan terpenuhi! Permohonanmu akan dikirim ke guru untuk disetujui.',
-                        style: TextStyle(color: AppTheme.success, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () {
-                  final result = roleProvider.submitRoleRequest(role);
-                  if (result is Failure<RoleRequestModel>) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(result.message),
-                        backgroundColor: AppTheme.error,
-                      ),
-                    );
-                    return;
-                  }
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Permohonan menjadi $roleLabel berhasil dikirim! Menunggu persetujuan guru.',
-                      ),
-                      backgroundColor: AppTheme.success,
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.send, size: 18),
-                label: Text('Ajukan Permohonan $roleLabel'),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -588,8 +678,12 @@ class _RoleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isSelected = role == current;
-    return Expanded(
-      child: GestureDetector(
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: '$label, $desc',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
@@ -604,26 +698,30 @@ class _RoleButton extends StatelessWidget {
               width: 2,
             ),
           ),
-          child: Column(
-            children: [
-              Text(icon, style: const TextStyle(fontSize: 20)),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: isSelected ? AppTheme.primary : AppTheme.textSecondary,
+          child: ExcludeSemantics(
+            child: Column(
+              children: [
+                Text(icon, style: const TextStyle(fontSize: 20)),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: isSelected
+                        ? AppTheme.primary
+                        : AppTheme.textSecondary,
+                  ),
                 ),
-              ),
-              Text(
-                desc,
-                style: const TextStyle(
-                  fontSize: 10,
-                  color: AppTheme.textSecondary,
+                Text(
+                  desc,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -699,12 +797,14 @@ class _BadgeChip extends StatelessWidget {
         children: [
           const Icon(Icons.military_tech, size: 14, color: Colors.white),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -721,6 +821,12 @@ class _ActivityTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isReply = activity.icon == 'reply';
+    final isWarning = activity.icon == 'warning';
+    final color = isWarning
+        ? AppTheme.warning
+        : isReply
+        ? AppTheme.success
+        : AppTheme.primary;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
@@ -735,15 +841,17 @@ class _ActivityTile extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: (isReply ? AppTheme.success : AppTheme.primary).withValues(
-                alpha: 0.12,
-              ),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
-              isReply ? Icons.chat_bubble_outline : Icons.upload_outlined,
+              isWarning
+                  ? Icons.warning_amber_outlined
+                  : isReply
+                  ? Icons.chat_bubble_outline
+                  : Icons.upload_outlined,
               size: 18,
-              color: isReply ? AppTheme.success : AppTheme.primary,
+              color: color,
             ),
           ),
           const SizedBox(width: 12),
@@ -764,8 +872,10 @@ class _ActivityTile extends StatelessWidget {
                     color: AppTheme.textSecondary,
                     fontSize: 12,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: isWarning ? null : 1,
+                  overflow: isWarning
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
                 ),
               ],
             ),

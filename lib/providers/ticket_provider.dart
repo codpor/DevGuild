@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../repositories/app_repository.dart';
 import '../constants/app_strings.dart';
 import '../utils/result.dart';
+import '../utils/record_id.dart';
 import '../utils/validators.dart';
 import 'auth_provider.dart';
 
@@ -24,6 +25,49 @@ class TicketProvider extends RepositoryNotifier {
   // ────────────── Queries ──────────────
   List<TicketModel> get allTickets => _repo.getAllTickets();
   TicketModel? getTicketById(String ticketId) => _repo.getTicketById(ticketId);
+
+  List<ReplyReportModel> get visibleReports {
+    final user = _authProvider.currentUser;
+    if (user == null) return [];
+    return _repo
+        .getAllReplyReports()
+        .where((r) => user.role == 'Guru' || r.reporterId == user.id)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  List<ReplyReportModel> get pendingReports => _authProvider.canManageStudents
+      ? visibleReports
+            .where((r) => r.status == ReplyReportStatus.pending)
+            .toList()
+      : [];
+
+  ReplyReportModel? getMyReport(String ticketId, String replyId) =>
+      visibleReports
+          .where(
+            (r) =>
+                r.reporterId == _authProvider.currentUser?.id &&
+                r.ticketId == ticketId &&
+                r.replyId == replyId,
+          )
+          .firstOrNull;
+
+  bool canReportReply(String ticketId, String replyId) {
+    final user = _authProvider.currentUser;
+    final reply = _repo
+        .getTicketById(ticketId)
+        ?.replies
+        .where((r) => r.id == replyId)
+        .firstOrNull;
+    return user?.role == 'Siswa' &&
+        user?.activeRole == UserRole.mentee &&
+        reply != null &&
+        reply.authorId != user!.id &&
+        _repo.getUserById(reply.authorId)?.role == 'Siswa' &&
+        (reply.authorRole == UserRole.mentor ||
+            reply.authorRole == UserRole.moderator) &&
+        getMyReport(ticketId, replyId) == null;
+  }
 
   List<TicketModel> get openTickets => _repo
       .getAllTickets()
@@ -48,6 +92,14 @@ class TicketProvider extends RepositoryNotifier {
     if (error != null) return Failure(error, code: 'INVALID_INPUT');
     if (ticket.id.trim().isEmpty || _repo.getTicketById(ticket.id) != null) {
       return const Failure('ID tiket kosong atau sudah digunakan.');
+    }
+    if (ticket.attachment != null &&
+        (ticket.attachment!.bytes.isEmpty ||
+            ticket.attachment!.bytes.length > 5 * 1024 * 1024)) {
+      return const Failure(
+        'Lampiran harus berupa gambar dengan ukuran maksimal 5 MB.',
+        code: 'INVALID_ATTACHMENT',
+      );
     }
     _repo.addTicket(ticket);
 
@@ -162,9 +214,111 @@ class TicketProvider extends RepositoryNotifier {
     if (!ticket.replies.any((reply) => reply.id == replyId)) {
       return const Failure('Balasan tidak ditemukan.', code: 'REPLY_NOT_FOUND');
     }
-    ticket.replies.removeWhere((r) => r.id == replyId);
+    _removeReply(ticket, replyId);
     notifyListeners();
     return Success(ticket);
+  }
+
+  void _removeReply(TicketModel ticket, String replyId) {
+    final accepted = ticket.replies.any((r) => r.id == replyId && r.isAccepted);
+    ticket.replies.removeWhere((r) => r.id == replyId);
+    if (accepted) {
+      ticket.status = ticket.replies.isEmpty
+          ? TicketStatus.open
+          : TicketStatus.inProgress;
+    }
+  }
+
+  Result<ReplyReportModel> reportReply(
+    String ticketId,
+    String replyId,
+    String reason,
+  ) {
+    if (!canReportReply(ticketId, replyId)) {
+      return const Failure(
+        'Hanya Mentee yang dapat melaporkan balasan siswa lain. Balasan harus tersedia dan belum pernah kamu laporkan.',
+      );
+    }
+    final error = Validators.validateRequired(reason, 'Alasan laporan');
+    if (error != null) return Failure(error, code: 'INVALID_INPUT');
+    final ticket = _repo.getTicketById(ticketId)!;
+    final reply = ticket.replies.firstWhere((r) => r.id == replyId);
+    final user = _authProvider.currentUser!;
+    final report = ReplyReportModel(
+      id: newRecordId('report', _repo.getAllReplyReports().map((r) => r.id)),
+      ticketId: ticket.id,
+      replyId: reply.id,
+      ticketTitle: ticket.title,
+      reporterId: user.id,
+      reporterName: user.name,
+      authorId: reply.authorId,
+      authorName: reply.authorName,
+      replyContent: reply.content,
+      reason: reason.trim(),
+      createdAt: DateTime.now(),
+    );
+    _repo.addReplyReport(report);
+    notifyListeners();
+    return Success(report);
+  }
+
+  Result<ReplyReportModel> reviewReport(
+    String reportId, {
+    required bool removeReply,
+    required String feedback,
+  }) {
+    if (!_authProvider.canManageStudents) {
+      return const Failure('Hanya guru aktif yang dapat meninjau laporan.');
+    }
+    final report = _repo
+        .getAllReplyReports()
+        .where((r) => r.id == reportId)
+        .firstOrNull;
+    if (report == null || report.status != ReplyReportStatus.pending) {
+      return const Failure('Laporan tidak ditemukan atau sudah ditinjau.');
+    }
+    final error = Validators.validateRequired(feedback, 'Catatan guru');
+    if (error != null) return Failure(error, code: 'INVALID_INPUT');
+    final ticket = _repo.getTicketById(report.ticketId);
+    if (ticket == null) return const Failure('Tiket tidak ditemukan.');
+    final teacher = _authProvider.currentUser!;
+    final now = DateTime.now();
+    final targets = removeReply
+        ? _repo.getAllReplyReports().where(
+            (r) =>
+                r.ticketId == report.ticketId &&
+                r.replyId == report.replyId &&
+                r.status == ReplyReportStatus.pending,
+          )
+        : [report];
+    for (final target in targets) {
+      target.status = removeReply
+          ? ReplyReportStatus.removed
+          : ReplyReportStatus.dismissed;
+      target.feedback = feedback.trim();
+      target.reviewerId = teacher.id;
+      target.reviewerName = teacher.name;
+      target.reviewedAt = now;
+    }
+    if (removeReply) {
+      _removeReply(ticket, report.replyId);
+      _repo
+          .getUserById(report.authorId)
+          ?.activities
+          .insert(
+            0,
+            ActivityItem(
+              title: 'Teguran Balasan',
+              description:
+                  'Catatan guru ${teacher.name}: ${feedback.trim()}\nTiket: ${report.ticketTitle}',
+              time: now,
+              icon: 'warning',
+            ),
+          );
+      _authProvider.notifyListeners();
+    }
+    notifyListeners();
+    return Success(report);
   }
 
   Result<TicketModel> updateTicketTitle(String ticketId, String newTitle) {

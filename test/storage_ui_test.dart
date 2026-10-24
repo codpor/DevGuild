@@ -6,10 +6,30 @@ import 'package:devguild/main.dart';
 import 'package:devguild/providers/auth_provider.dart';
 import 'package:devguild/repositories/local_repository.dart';
 import 'package:devguild/widgets/storage_banner.dart';
+import 'package:devguild/widgets/devguild_logo.dart';
 
 import 'support/state_store_stub.dart';
 
 void main() {
+  testWidgets('branded splash waits for storage then opens login', (
+    tester,
+  ) async {
+    final gate = Completer<LocalRepository>();
+    await tester.pumpWidget(
+      DevGuildBootstrap(openRepository: () => gate.future),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.byType(DevGuildLogo), findsOneWidget);
+    expect(find.bySemanticsLabel('Membuka DevGuild'), findsOneWidget);
+    expect(find.text('Masuk'), findsNothing);
+    gate.complete(await LocalRepository.open(store: StateStoreStub()));
+    await tester.pumpAndSettle();
+    expect(find.text('Masuk'), findsWidgets);
+    expect(find.bySemanticsLabel('Membuka DevGuild'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('startup failure offers retry instead of starting empty', (
     tester,
   ) async {

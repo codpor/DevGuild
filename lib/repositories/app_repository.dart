@@ -32,6 +32,11 @@ abstract class AppRepository {
   RoleRequestModel? getRoleRequestById(String requestId);
   void addRoleRequest(RoleRequestModel request);
 
+  List<ReplyReportModel> getAllReplyReports();
+  void addReplyReport(ReplyReportModel report);
+  List<RoleRevocationModel> getAllRoleRevocations();
+  void addRoleRevocation(RoleRevocationModel revocation);
+
   // ────────────── Leaderboard ──────────────
   List<UserModel> getLeaderboard();
 

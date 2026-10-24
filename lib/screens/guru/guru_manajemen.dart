@@ -8,6 +8,7 @@ import '../../utils/result.dart';
 import '../../theme.dart';
 import 'student_detail_screen.dart';
 import 'student_account_dialogs.dart';
+import 'student_role_dialog.dart';
 
 class GuruManajemen extends StatefulWidget {
   const GuruManajemen({super.key});
@@ -212,7 +213,9 @@ class _SiswaListTab extends StatelessWidget {
                             );
                             return;
                           }
-                          if (val == 'Reset Password') {
+                          if (val == 'Cabut Akses') {
+                            showRevokeStudentAccess(context, user);
+                          } else if (val == 'Reset Password') {
                             showStudentPasswordReset(context, user);
                           } else if (val == 'Nonaktifkan Akun') {
                             showStudentStatusConfirmation(context, user, false);
@@ -221,6 +224,13 @@ class _SiswaListTab extends StatelessWidget {
                           }
                         },
                         itemBuilder: (_) => [
+                          if (user.activeRole != UserRole.mentee)
+                            PopupMenuItem(
+                              value: 'Cabut Akses',
+                              child: Text(
+                                'Cabut Akses ${user.activeRole == UserRole.mentor ? "Mentor" : "Moderator"}',
+                              ),
+                            ),
                           const PopupMenuItem(
                             value: 'Lihat Detail',
                             child: Text('Lihat Detail'),
@@ -422,6 +432,15 @@ class _RoleRequestCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
+            if (isMentor) ...[
+              const Text(
+                'Pengajuan Mentor dinilai dari poin dan karya tervalidasi. '
+                'Riwayat menjawab tiket belum disyaratkan; akses menjawab '
+                'baru aktif setelah persetujuan guru.',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+            ],
             // ── Qualification snapshot
             Container(
               padding: const EdgeInsets.all(12),
@@ -611,7 +630,8 @@ class _RoleRequestHistoryTile extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
         subtitle: Text(
-          '${isApproved ? "Disetujui" : "Ditolak"} sebagai $roleLabel',
+          '${isApproved ? "Disetujui" : "Ditolak"} sebagai $roleLabel'
+          '${!isApproved && request.feedback.trim().isNotEmpty ? "\nCatatan guru: ${request.feedback}" : ""}',
           style: const TextStyle(fontSize: 12),
         ),
         trailing: Text(

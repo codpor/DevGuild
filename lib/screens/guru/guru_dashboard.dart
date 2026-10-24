@@ -8,6 +8,7 @@ import '../../providers/project_provider.dart';
 import '../../providers/role_provider.dart';
 import '../../router/app_router.dart';
 import '../../theme.dart';
+import '../reply_reports_screen.dart';
 
 class GuruDashboard extends StatelessWidget {
   final ValueChanged<int> onTabSelected;
@@ -144,7 +145,19 @@ class GuruDashboard extends StatelessWidget {
                   onTap: () => onTabSelected(1),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(child: SizedBox()),
+                _ActionCard(
+                  icon: Icons.flag_outlined,
+                  title: 'Laporan Balasan',
+                  count: ticketProvider.pendingReports.length,
+                  color: AppTheme.error,
+                  desc: 'Menunggu review guru',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ReplyReportsScreen(),
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 20),

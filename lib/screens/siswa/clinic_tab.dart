@@ -6,9 +6,15 @@ import '../../providers/auth_provider.dart';
 import '../../providers/ticket_provider.dart';
 import '../../models/models.dart';
 import '../../theme.dart';
+import '../../models/local_image.dart';
+import '../../widgets/ticket_attachment.dart';
+import '../../widgets/reason_dialog.dart';
+import '../reply_reports_screen.dart';
+import 'create_ticket_sheet.dart';
 
 class ClinicTab extends StatefulWidget {
-  const ClinicTab({super.key});
+  final Future<LocalImage?> Function()? pickTicketImage;
+  const ClinicTab({super.key, this.pickTicketImage});
   @override
   State<ClinicTab> createState() => _ClinicTabState();
 }
@@ -59,6 +65,16 @@ class _ClinicTabState extends State<ClinicTab> {
       appBar: AppBar(
         title: const Text('Klinik Kode'),
         actions: [
+          IconButton(
+            tooltip: user.role == 'Guru' ? 'Review Laporan' : 'Laporan Saya',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const ReplyReportsScreen(),
+              ),
+            ),
+          ),
           if (user.activeRole == UserRole.mentor ||
               user.activeRole == UserRole.moderator)
             Chip(
@@ -150,156 +166,12 @@ class _ClinicTabState extends State<ClinicTab> {
   }
 
   void _showCreateTicketDialog(BuildContext context) {
-    final titleC = TextEditingController();
-    final descC = TextEditingController();
-    final errorC = TextEditingController();
-    String? submitError;
-    String category = 'PHP & MySQL';
-    final provider = Provider.of<TicketProvider>(context, listen: false);
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final user = authProvider.currentUser!;
-
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => StatefulBuilder(
-        builder: (ctx, setModalState) => Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 24,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Buat Tiket Baru',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Tutup formulir tiket',
-                      onPressed: () => Navigator.pop(ctx),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                DropdownButtonFormField<String>(
-                  initialValue: category,
-                  decoration: InputDecoration(
-                    labelText: 'Kategori',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                  ),
-                  items:
-                      [
-                            'PHP & MySQL',
-                            'HTML & CSS',
-                            'JavaScript',
-                            'Python',
-                            'Keamanan Web',
-                            'Umum',
-                          ]
-                          .map(
-                            (c) => DropdownMenuItem(value: c, child: Text(c)),
-                          )
-                          .toList(),
-                  onChanged: (v) => setModalState(() => category = v!),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: titleC,
-                  decoration: const InputDecoration(labelText: 'Judul Error'),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: descC,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Deskripsi Masalah',
-                    alignLabelWithHint: true,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: errorC,
-                  maxLines: 2,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                  decoration: const InputDecoration(
-                    labelText: 'Pesan Error (opsional)',
-                    alignLabelWithHint: true,
-                    hintText: 'Paste error message disini...',
-                  ),
-                ),
-                const SizedBox(height: 24),
-                if (submitError != null) ...[
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      submitError!,
-                      style: const TextStyle(color: AppTheme.error),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                ElevatedButton(
-                  onPressed: () {
-                    final result = provider.addTicket(
-                      TicketModel(
-                        id: 't${DateTime.now().millisecondsSinceEpoch}',
-                        authorId: user.id,
-                        authorName: user.name,
-                        authorKelas: user.kelas,
-                        title: titleC.text,
-                        description: descC.text,
-                        errorCode: errorC.text,
-                        category: category,
-                        createdAt: DateTime.now(),
-                        replies: [],
-                      ),
-                    );
-                    if (result is Failure<TicketModel>) {
-                      setModalState(() => submitError = result.message);
-                      return;
-                    }
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Tiket berhasil dibuat!'),
-                        backgroundColor: AppTheme.success,
-                      ),
-                    );
-                  },
-                  child: const Text('Kirim Tiket'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      builder: (_) => CreateTicketSheet(pickImage: widget.pickTicketImage),
     );
   }
 }
@@ -597,6 +469,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                             ),
                           ),
                         ],
+                        if (ticket.attachment != null)
+                          TicketAttachment(image: ticket.attachment!),
                         const SizedBox(height: 12),
                         Row(
                           children: [
@@ -840,6 +714,8 @@ class _ReplyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAccepted = reply.isAccepted;
+    final provider = context.watch<TicketProvider>();
+    final report = provider.getMyReport(ticket.id, reply.id);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -940,6 +816,7 @@ class _ReplyCard extends StatelessWidget {
               ).canModerateTicket()) ...[
                 const SizedBox(width: 8),
                 IconButton(
+                  tooltip: 'Hapus balasan',
                   icon: const Icon(
                     Icons.delete_outline,
                     color: AppTheme.error,
@@ -983,6 +860,36 @@ class _ReplyCard extends StatelessWidget {
             reply.content,
             style: const TextStyle(height: 1.5, fontSize: 14),
           ),
+          if (provider.canReportReply(ticket.id, reply.id))
+            TextButton.icon(
+              icon: const Icon(Icons.flag_outlined),
+              label: const Text('Laporkan Balasan'),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => ReasonDialog(
+                  title: 'Laporkan Balasan',
+                  explanation: 'Jelaskan mengapa balasan ini iseng, menyesatkan, atau tidak relevan. Guru akan meninjau laporanmu.',
+                  fieldLabel: 'Alasan laporan',
+                  confirmLabel: 'Kirim Laporan',
+                  onConfirm: (reason) {
+                    final result = provider.reportReply(
+                      ticket.id,
+                      reply.id,
+                      reason,
+                    );
+                    return result is Failure<ReplyReportModel>
+                        ? result.message
+                        : null;
+                  },
+                ),
+              ),
+            ),
+          if (report != null) ...[
+            const SizedBox(height: 8),
+            Text('Laporanmu: ${replyReportStatusLabel(report.status)}'),
+            if (report.feedback.isNotEmpty)
+              Text('Catatan guru: ${report.feedback}'),
+          ],
           if (!isAccepted &&
               ticket.authorId == currentUser.id &&
               ticket.status != TicketStatus.solved) ...[

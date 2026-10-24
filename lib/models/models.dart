@@ -9,6 +9,8 @@ enum TicketStatus { open, inProgress, solved }
 
 enum RoleRequestStatus { pending, approved, rejected }
 
+enum ReplyReportStatus { pending, dismissed, removed }
+
 class UserModel {
   final String id;
   final String nis;
@@ -70,6 +72,7 @@ class TicketModel {
   final String description;
   final String errorCode;
   final String category;
+  final LocalImage? attachment;
   TicketStatus status;
   final DateTime createdAt;
   final List<ReplyModel> replies;
@@ -83,6 +86,7 @@ class TicketModel {
     required this.description,
     this.errorCode = '',
     this.category = 'Umum',
+    this.attachment,
     this.status = TicketStatus.open,
     required this.createdAt,
     List<ReplyModel>? replies,
@@ -174,5 +178,53 @@ class RoleRequestModel {
     this.userPoin = 0,
     this.userProjectCount = 0,
     this.userTicketsAnswered = 0,
+  });
+}
+
+/// Keep the original reply available for teacher review even after moderation.
+class ReplyReportModel {
+  final String id, ticketId, replyId, ticketTitle;
+  final String reporterId, reporterName, authorId, authorName, replyContent;
+  final String reason;
+  final DateTime createdAt;
+  ReplyReportStatus status;
+  String feedback, reviewerId, reviewerName;
+  DateTime? reviewedAt;
+
+  ReplyReportModel({
+    required this.id,
+    required this.ticketId,
+    required this.replyId,
+    required this.ticketTitle,
+    required this.reporterId,
+    required this.reporterName,
+    required this.authorId,
+    required this.authorName,
+    required this.replyContent,
+    required this.reason,
+    required this.createdAt,
+    this.status = ReplyReportStatus.pending,
+    this.feedback = '',
+    this.reviewerId = '',
+    this.reviewerName = '',
+    this.reviewedAt,
+  });
+}
+
+class RoleRevocationModel {
+  final String id, userId, reviewerId, reviewerName, reason;
+  final UserRole revokedRole;
+  final DateTime createdAt;
+  String? restoredByRequestId;
+
+  RoleRevocationModel({
+    required this.id,
+    required this.userId,
+    required this.reviewerId,
+    required this.reviewerName,
+    required this.reason,
+    required this.revokedRole,
+    required this.createdAt,
+    this.restoredByRequestId,
   });
 }

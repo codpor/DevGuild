@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../models/models.dart';
 import '../../theme.dart';
@@ -14,7 +15,7 @@ class LeaderboardTab extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Peringkat Mentor')),
-      body: Column(
+      body: ListView(
         children: [
           // ── Top 3 Podium
           if (board.length >= 3)
@@ -40,44 +41,38 @@ class LeaderboardTab extends StatelessWidget {
             ),
 
           // ── Rest of list
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: board.length > 3 ? board.length - 3 : 0,
-              separatorBuilder: (context, index) => const Divider(height: 1),
-              itemBuilder: (context, i) {
-                final user = board[i + 3];
-                final rank = i + 4;
-                return ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                  leading: CircleAvatar(
-                    backgroundColor: Colors.grey.shade200,
-                    child: Text('$rank',
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textSecondary)),
+          ...List.generate(
+            board.length >= 3 ? board.length - 3 : board.length,
+            (offset) {
+              final i = offset + (board.length >= 3 ? 3 : 0);
+              final user = board[i];
+              final rank = i + 1;
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 6,
+                ),
+                leading: CircleAvatar(
+                  backgroundColor: Colors.grey.shade200,
+                  child: Text(
+                    '$rank',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
-                  title: Text(user.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(user.kelas),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('${user.poin}',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                              color: AppTheme.primary)),
-                      const Text('poin',
-                          style: TextStyle(
-                              color: AppTheme.textSecondary, fontSize: 11)),
-                    ],
-                  ),
-                );
-              },
-            ),
+                ),
+                title: Text(
+                  user.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(user.kelas),
+                trailing: Text(
+                  '${user.poin} poin',
+                  style: const TextStyle(color: AppTheme.primary),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -90,8 +85,11 @@ class _PodiumItem extends StatelessWidget {
   final int rank;
   final double height;
 
-  const _PodiumItem(
-      {required this.user, required this.rank, required this.height});
+  const _PodiumItem({
+    required this.user,
+    required this.rank,
+    required this.height,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -103,33 +101,47 @@ class _PodiumItem extends StatelessWidget {
           CircleAvatar(
             radius: rank == 1 ? 30 : 24,
             backgroundColor: Colors.white.withValues(alpha: 0.25),
-            child: Text(user.name[0],
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: rank == 1 ? 20 : 16,
-                    fontWeight: FontWeight.bold)),
+            child: Text(
+              user.name[0],
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: rank == 1 ? 20 : 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
           const SizedBox(height: 6),
-          Text(user.name.split(' ').first,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
-          Text('${user.poin} poin',
-              style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.8), fontSize: 11)),
+          Text(
+            user.name.split(' ').first,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            '${user.poin} poin',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.8),
+              fontSize: 11,
+            ),
+          ),
           const SizedBox(height: 8),
           Container(
-            height: height,
+            height: height + (MediaQuery.textScalerOf(context).scale(28) - 28),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.2),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(12)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(12),
+              ),
             ),
             child: Center(
-              child: Text(medals[rank - 1], style: const TextStyle(fontSize: 28)),
+              child: Text(
+                medals[rank - 1],
+                style: const TextStyle(fontSize: 28),
+              ),
             ),
           ),
         ],

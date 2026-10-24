@@ -8,7 +8,7 @@ import '../models/models.dart';
 
 /// Format berversi. Data yang tidak valid tidak pernah diganti dengan data demo.
 class AppStateCodec {
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
 
   static Map<String, Object?> encode(AppState state) => {
     'schemaVersion': schemaVersion,
@@ -53,6 +53,7 @@ class AppStateCodec {
             'description': t.description,
             'errorCode': t.errorCode,
             'category': t.category,
+            'attachment': _image(t.attachment),
             'status': t.status.name,
             'createdAt': t.createdAt.toIso8601String(),
             'replies': t.replies
@@ -94,6 +95,42 @@ class AppStateCodec {
           },
         )
         .toList(),
+    'replyReports': state.replyReports
+        .map(
+          (r) => <String, Object?>{
+            'id': r.id,
+            'ticketId': r.ticketId,
+            'replyId': r.replyId,
+            'ticketTitle': r.ticketTitle,
+            'reporterId': r.reporterId,
+            'reporterName': r.reporterName,
+            'authorId': r.authorId,
+            'authorName': r.authorName,
+            'replyContent': r.replyContent,
+            'reason': r.reason,
+            'createdAt': r.createdAt.toIso8601String(),
+            'status': r.status.name,
+            'feedback': r.feedback,
+            'reviewerId': r.reviewerId,
+            'reviewerName': r.reviewerName,
+            'reviewedAt': r.reviewedAt?.toIso8601String(),
+          },
+        )
+        .toList(),
+    'roleRevocations': state.roleRevocations
+        .map(
+          (r) => <String, Object?>{
+            'id': r.id,
+            'userId': r.userId,
+            'reviewerId': r.reviewerId,
+            'reviewerName': r.reviewerName,
+            'reason': r.reason,
+            'revokedRole': r.revokedRole.name,
+            'restoredByRequestId': r.restoredByRequestId,
+            'createdAt': r.createdAt.toIso8601String(),
+          },
+        )
+        .toList(),
     'roleRequests': state.roleRequests
         .map(
           (r) => <String, Object?>{
@@ -114,7 +151,8 @@ class AppStateCodec {
   };
 
   static AppState decode(Map<String, Object?> data) {
-    if (data['schemaVersion'] != schemaVersion) {
+    final version = data['schemaVersion'];
+    if (version != 1 && version != schemaVersion) {
       throw const FormatException('Versi database tidak didukung.');
     }
     final state = AppState(
@@ -159,6 +197,7 @@ class AppStateCodec {
               description: t['description'] as String,
               errorCode: t['errorCode'] as String,
               category: t['category'] as String,
+              attachment: _readImage(t['attachment']),
               status: TicketStatus.values.byName(t['status'] as String),
               createdAt: DateTime.parse(t['createdAt'] as String),
               replies: _records(t['replies'])
@@ -202,6 +241,58 @@ class AppStateCodec {
             ),
           )
           .toList(),
+      replyReports:
+          _records(
+                version == 1
+                    ? data['replyReports'] ?? const []
+                    : data['replyReports'],
+              )
+              .map(
+                (r) => ReplyReportModel(
+                  id: r['id'] as String,
+                  ticketId: r['ticketId'] as String,
+                  replyId: r['replyId'] as String,
+                  ticketTitle: r['ticketTitle'] as String,
+                  reporterId: r['reporterId'] as String,
+                  reporterName: r['reporterName'] as String,
+                  authorId: r['authorId'] as String,
+                  authorName: r['authorName'] as String,
+                  replyContent: r['replyContent'] as String,
+                  reason: r['reason'] as String,
+                  createdAt: DateTime.parse(r['createdAt'] as String),
+                  status: ReplyReportStatus.values.byName(
+                    r['status'] as String,
+                  ),
+                  feedback: r['feedback'] as String,
+                  reviewerId: r['reviewerId'] as String,
+                  reviewerName: r['reviewerName'] as String,
+                  reviewedAt: r['reviewedAt'] == null
+                      ? null
+                      : DateTime.parse(r['reviewedAt'] as String),
+                ),
+              )
+              .toList(),
+      roleRevocations:
+          _records(
+                version == 1
+                    ? data['roleRevocations'] ?? const []
+                    : data['roleRevocations'],
+              )
+              .map(
+                (r) => RoleRevocationModel(
+                  id: r['id'] as String,
+                  userId: r['userId'] as String,
+                  reviewerId: r['reviewerId'] as String,
+                  reviewerName: r['reviewerName'] as String,
+                  reason: r['reason'] as String,
+                  revokedRole: UserRole.values.byName(
+                    r['revokedRole'] as String,
+                  ),
+                  restoredByRequestId: r['restoredByRequestId'] as String?,
+                  createdAt: DateTime.parse(r['createdAt'] as String),
+                ),
+              )
+              .toList(),
       roleRequests: _records(data['roleRequests'])
           .map(
             (r) => RoleRequestModel(
@@ -227,6 +318,8 @@ class AppStateCodec {
     _unique(state.tickets.map((t) => t.id));
     _unique(state.projects.map((p) => p.id));
     _unique(state.roleRequests.map((r) => r.id));
+    _unique(state.replyReports.map((r) => r.id));
+    _unique(state.roleRevocations.map((r) => r.id));
     if (state.users.any((u) => u.role != 'Guru' && u.role != 'Siswa')) {
       throw const FormatException('Jenis akun tidak valid.');
     }

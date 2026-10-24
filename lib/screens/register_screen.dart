@@ -1,3 +1,5 @@
+import '../widgets/devguild_logo.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
@@ -78,7 +80,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               padding: const EdgeInsets.all(24),
               child: Column(
                 children: [
-                  const Icon(Icons.terminal, size: 56, color: Colors.white),
+                  const DevGuildLogo(),
                   const SizedBox(height: 8),
                   Text(
                     AppStrings.appName,
@@ -135,6 +137,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                           const SizedBox(height: 16),
                           DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            itemHeight: null,
                             initialValue: _selectedKelas,
                             validator: Validators.validateKelas,
                             decoration: InputDecoration(
@@ -217,8 +221,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                           ),
                           const SizedBox(height: 28),
-                          SizedBox(
-                            height: 52,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 52),
                             child: _isLoading
                                 ? const Center(
                                     child: CircularProgressIndicator(),

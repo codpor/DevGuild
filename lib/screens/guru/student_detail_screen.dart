@@ -8,6 +8,9 @@ import '../../widgets/project_status_badge.dart';
 import '../siswa/clinic_tab.dart';
 import '../siswa/showcase_tab.dart';
 import 'student_account_dialogs.dart';
+import 'student_role_dialog.dart';
+import '../../providers/role_provider.dart';
+import '../../models/models.dart';
 
 class StudentDetailScreen extends StatelessWidget {
   final String studentId;
@@ -49,6 +52,9 @@ class StudentDetailScreen extends StatelessWidget {
     final activities = [...student.activities]
       ..sort((a, b) => b.time.compareTo(a.time));
     final role = student.activeRole.name;
+    final revocations = context.watch<RoleProvider>().revocationsFor(
+      student.id,
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('Detail Siswa')),
       body: ListView(
@@ -75,6 +81,14 @@ class StudentDetailScreen extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (student.activeRole != UserRole.mentee)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.person_off_outlined),
+                  label: Text(
+                    'Cabut Akses ${student.activeRole == UserRole.mentor ? "Mentor" : "Moderator"}',
+                  ),
+                  onPressed: () => showRevokeStudentAccess(context, student),
+                ),
               OutlinedButton(
                 onPressed: () => showStudentPasswordReset(context, student),
                 child: const Text('Reset Password'),
@@ -92,6 +106,19 @@ class StudentDetailScreen extends StatelessWidget {
             ],
           ),
           Text('Peran aktif: ${role[0].toUpperCase()}${role.substring(1)}'),
+          if (revocations.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const _SectionTitle('Riwayat Pencabutan Akses'),
+            ...revocations.map(
+              (r) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '${r.revokedRole == UserRole.mentor ? "Mentor" : "Moderator"} dicabut oleh ${r.reviewerName} '
+                  '(${r.createdAt.day}/${r.createdAt.month}/${r.createdAt.year}). Alasan: ${r.reason}',
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           const _SectionTitle('Statistik Kontribusi'),
           Wrap(

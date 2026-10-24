@@ -1,6 +1,9 @@
+import '../widgets/devguild_logo.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+
 import '../providers/auth_provider.dart';
 import '../theme.dart';
 import '../constants/app_strings.dart';
@@ -21,10 +24,10 @@ class _LoginScreenState extends State<LoginScreen>
   final _formKey = GlobalKey<FormState>();
   final _nisController = TextEditingController();
   final _passwordController = TextEditingController();
-  
+
   bool _obscurePassword = true;
   bool _isLoading = false;
-  
+
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
 
@@ -32,9 +35,10 @@ class _LoginScreenState extends State<LoginScreen>
   void initState() {
     super.initState();
     _animController = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 800));
-    _fadeAnim =
-        CurvedAnimation(parent: _animController, curve: Curves.easeOut);
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
     _animController.forward();
   }
 
@@ -48,7 +52,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     setState(() => _isLoading = true);
     await Future.delayed(const Duration(milliseconds: 600)); // Simulasi network
     if (!mounted) return;
@@ -87,26 +91,20 @@ class _LoginScreenState extends State<LoginScreen>
                 child: Column(
                   children: [
                     // ── Logo + Title
-                    Container(
-                      width: 88,
-                      height: 88,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: const Icon(Icons.terminal,
-                          size: 52, color: Colors.white),
-                    ),
+                    const DevGuildLogo(),
                     const SizedBox(height: 20),
-                    Text(AppStrings.appName,
-                        style: Theme.of(context)
-                            .textTheme
-                            .displayMedium
-                            ?.copyWith(color: Colors.white)),
+                    Text(
+                      AppStrings.appName,
+                      style: Theme.of(context).textTheme.displayMedium
+                          ?.copyWith(color: Colors.white),
+                    ),
                     const SizedBox(height: 6),
-                    Text(AppStrings.appTagline,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.85))),
+                    Text(
+                      AppStrings.appTagline,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
                     const SizedBox(height: 40),
 
                     // ── Card Form
@@ -128,8 +126,10 @@ class _LoginScreenState extends State<LoginScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(AppStrings.login,
-                                style: Theme.of(context).textTheme.titleLarge),
+                            Text(
+                              AppStrings.login,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
                             const SizedBox(height: 24),
                             TextFormField(
                               controller: _nisController,
@@ -153,20 +153,24 @@ class _LoginScreenState extends State<LoginScreen>
                                   tooltip: _obscurePassword
                                       ? 'Tampilkan password'
                                       : 'Sembunyikan password',
-                                  icon: Icon(_obscurePassword
-                                      ? Icons.visibility_off_outlined
-                                      : Icons.visibility_outlined),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                  ),
                                   onPressed: () => setState(
-                                      () => _obscurePassword = !_obscurePassword),
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
                                 ),
                               ),
                             ),
                             const SizedBox(height: 28),
-                            SizedBox(
-                              height: 52,
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 52),
                               child: _isLoading
                                   ? const Center(
-                                      child: CircularProgressIndicator())
+                                      child: CircularProgressIndicator(),
+                                    )
                                   : ElevatedButton(
                                       onPressed: _login,
                                       child: const Text(AppStrings.login),
@@ -179,10 +183,13 @@ class _LoginScreenState extends State<LoginScreen>
                                 const Text(AppStrings.noAccount),
                                 GestureDetector(
                                   onTap: () => context.push(AppRoutes.register),
-                                  child: const Text(AppStrings.register,
-                                      style: TextStyle(
-                                          color: AppTheme.primary,
-                                          fontWeight: FontWeight.bold)),
+                                  child: const Text(
+                                    AppStrings.register,
+                                    style: TextStyle(
+                                      color: AppTheme.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -195,27 +202,38 @@ class _LoginScreenState extends State<LoginScreen>
                     const SizedBox(height: 24),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
                         children: [
-                          Text(AppStrings.demoLogin,
-                              style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12)),
+                          Text(
+                            AppStrings.demoLogin,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
                           const SizedBox(height: 4),
-                          Text(AppStrings.demoLoginSiswa,
-                              style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.75),
-                                  fontSize: 11)),
-                          Text(AppStrings.demoLoginGuru,
-                              style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.75),
-                                  fontSize: 11)),
+                          Text(
+                            AppStrings.demoLoginSiswa,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.75),
+                              fontSize: 11,
+                            ),
+                          ),
+                          Text(
+                            AppStrings.demoLoginGuru,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.75),
+                              fontSize: 11,
+                            ),
+                          ),
                         ],
                       ),
                     ),
