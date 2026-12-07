@@ -14,6 +14,7 @@ class ImageSelectionException implements Exception {
 
 class ImagePickerService {
   static const maxBytes = 5 * 1024 * 1024;
+  static const maxStoredBytes = 900000;
   static const maxPixels = 24 * 1024 * 1024;
 
   static Future<LocalImage?> pickImage() async {
@@ -55,13 +56,41 @@ class ImagePickerService {
     if (!png && !jpeg) {
       throw const ImageSelectionException('Format gambar harus PNG atau JPEG.');
     }
-    ui.Codec? codec;
-    ui.Image? image;
     try {
       // On web, the sizing callback may run after a first decode. Reject
       // oversized PNG/JPEG headers before handing the bytes to the codec.
       final size = _encodedSize(bytes, png: png);
       _validateSize(size.width, size.height);
+      Uint8List? normalized;
+      for (final maxSide in const [1600, 1200, 900, 640, 480]) {
+        final candidate = await _encodePngWithMaxSide(bytes, maxSide);
+        if (candidate != null && candidate.length <= maxStoredBytes) {
+          normalized = candidate;
+          break;
+        }
+      }
+      if (normalized == null) {
+        throw const ImageSelectionException(
+          'Gambar terlalu besar setelah diproses (maksimal 900 KB). Pilih gambar yang lebih kecil.',
+        );
+      }
+      return LocalImage(name: name, bytes: normalized);
+    } on ImageSelectionException {
+      rethrow;
+    } catch (_) {
+      throw const ImageSelectionException(
+        'Gambar rusak atau tidak dapat dibaca.',
+      );
+    }
+  }
+
+  static Future<Uint8List?> _encodePngWithMaxSide(
+    Uint8List bytes,
+    int maxSide,
+  ) async {
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       // This API owns/disposes buffer and supports intrinsic sizes on web;
       // ImageDescriptor.encoded(...).width/height does not on that platform.
@@ -70,32 +99,19 @@ class ImagePickerService {
         getTargetSize: (width, height) {
           _validateSize(width, height);
           final longest = width > height ? width : height;
-          final scale = longest > 1600 ? 1600 / longest : 1.0;
+          final scale = longest > maxSide ? maxSide / longest : 1.0;
           return ui.TargetImageSize(
-            width: (width * scale).round().clamp(1, 1600),
-            height: (height * scale).round().clamp(1, 1600),
+            width: (width * scale).round().clamp(1, maxSide),
+            height: (height * scale).round().clamp(1, maxSide),
           );
         },
       );
       image = (await codec.getNextFrame()).image;
-      final normalized = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (normalized == null || normalized.lengthInBytes > maxBytes) {
-        throw const ImageSelectionException(
-          'Gambar terlalu besar setelah diproses. Pilih gambar yang lebih kecil.',
-        );
-      }
-      return LocalImage(
-        name: name,
-        bytes: normalized.buffer.asUint8List(
-          normalized.offsetInBytes,
-          normalized.lengthInBytes,
-        ),
-      );
-    } on ImageSelectionException {
-      rethrow;
-    } catch (_) {
-      throw const ImageSelectionException(
-        'Gambar rusak atau tidak dapat dibaca.',
+      final encoded = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (encoded == null) return null;
+      return encoded.buffer.asUint8List(
+        encoded.offsetInBytes,
+        encoded.lengthInBytes,
       );
     } finally {
       image?.dispose();

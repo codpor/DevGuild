@@ -33,7 +33,9 @@ class FirebaseRepository extends MemoryRepository {
   int _savedVersion = 0;
   bool _closed = false;
   Future<void>? _pending;
+  Future<void>? _authPending;
   Object? _lastError;
+  String? _authSyncError;
 
   FirebaseRepository._(super.state, this._firestore, this._auth) {
     _syncedDocs = _encodeAll(state);
@@ -103,9 +105,12 @@ class FirebaseRepository extends MemoryRepository {
   ValueListenable<SaveStatus> get saveStatusListenable => saveStatus;
 
   @override
-  String get saveErrorMessage => _lastError is FirebaseException
-      ? 'Gagal menyinkronkan ke Firebase: ${(_lastError as FirebaseException).message ?? 'periksa koneksi internet.'}'
-      : 'Perubahan belum tersinkron ke server. Periksa koneksi lalu coba lagi.';
+  String get saveErrorMessage {
+    if (_authSyncError != null) return _authSyncError!;
+    return _lastError is FirebaseException
+        ? 'Gagal menyinkronkan ke Firebase: ${(_lastError as FirebaseException).message ?? 'periksa koneksi internet.'}'
+        : 'Perubahan belum tersinkron ke server. Periksa koneksi lalu coba lagi.';
+  }
 
   @override
   void addRemoteListener(VoidCallback listener) =>
@@ -122,20 +127,62 @@ class FirebaseRepository extends MemoryRepository {
   }
 
   @override
-  Future<void> onUserAuthenticated(String nis, String password) async {
+  Future<void> onUserAuthenticated(String nis, String password) {
+    final future = _performUserAuthentication(nis, password);
+    _authPending = future;
+    return future.whenComplete(() {
+      if (identical(_authPending, future)) {
+        _authPending = null;
+      }
+    });
+  }
+
+  Future<void> _performUserAuthentication(String nis, String password) async {
     final email = '${nis.trim()}@devguild.app';
+    _authSyncError = null;
     try {
+      if (_auth.currentUser != null && _auth.currentUser?.email != email) {
+        await _auth.signOut();
+      }
       await _auth.signInWithEmailAndPassword(email: email, password: password);
+      if (_lastError == null && _savedVersion == _requestedVersion) {
+        saveStatus.value = SaveStatus.saved;
+      }
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
+      if (e.code == 'operation-not-allowed') {
+        _authSyncError =
+            'Sign-in Email/Password belum diaktifkan di Firebase Console '
+            '(Authentication → Sign-in method).';
+        saveStatus.value = SaveStatus.failed;
+      } else if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
         try {
           await _auth.createUserWithEmailAndPassword(
             email: email,
             password: password,
           );
+          if (_lastError == null && _savedVersion == _requestedVersion) {
+            saveStatus.value = SaveStatus.saved;
+          }
+        } on FirebaseAuthException catch (createErr) {
+          if (createErr.code == 'operation-not-allowed') {
+            _authSyncError =
+                'Sign-in Email/Password belum diaktifkan di Firebase Console '
+                '(Authentication → Sign-in method).';
+            saveStatus.value = SaveStatus.failed;
+          } else if (createErr.code == 'email-already-in-use') {
+            _authSyncError =
+                'Sesi server tidak sinkron karena password akun ini telah direset. '
+                'Hubungi admin/guru untuk menyinkronkan Firebase Auth.';
+            saveStatus.value = SaveStatus.failed;
+          }
         } catch (_) {
-          // Abaikan error auth sekunder agar tidak mengganggu sesi aplikasi lokal.
+          // Abaikan saat offline / belum dikonfigurasi.
         }
+      } else if (e.code == 'wrong-password') {
+        _authSyncError =
+            'Sesi server tidak sinkron karena password akun ini telah direset. '
+            'Hubungi admin/guru untuk menyinkronkan Firebase Auth.';
+        saveStatus.value = SaveStatus.failed;
       }
     } catch (_) {
       // Abaikan saat offline / belum dikonfigurasi.
@@ -144,6 +191,7 @@ class FirebaseRepository extends MemoryRepository {
 
   @override
   Future<void> onUserLoggedOut() async {
+    _authSyncError = null;
     try {
       if (_auth.currentUser != null) {
         await _auth.signOut();
@@ -169,6 +217,13 @@ class FirebaseRepository extends MemoryRepository {
 
   Future<void> _saveLoop() async {
     try {
+      if (_authPending != null) {
+        await _authPending;
+      }
+      if (_authSyncError != null) {
+        saveStatus.value = SaveStatus.failed;
+        return;
+      }
       while (_savedVersion < _requestedVersion) {
         final version = _requestedVersion;
         final nextDocs = _encodeAll(state);
@@ -204,7 +259,7 @@ class FirebaseRepository extends MemoryRepository {
         final docId = docEntry.key;
         final docData = docEntry.value;
         final prevData = prevDocs[docId];
-        if (prevData == null || !mapEquals(prevData, docData)) {
+        if (prevData == null || !_deepEquals(prevData, docData)) {
           batch.set(_firestore.collection(collection).doc(docId), docData);
           ops++;
         }
@@ -214,6 +269,32 @@ class FirebaseRepository extends MemoryRepository {
     if (ops > 0) {
       await batch.commit();
     }
+  }
+
+  static bool _deepEquals(Object? a, Object? b) {
+    if (identical(a, b)) return true;
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final entry in a.entries) {
+        if (!b.containsKey(entry.key)) return false;
+        if (!_deepEquals(entry.value, b[entry.key])) return false;
+      }
+      return true;
+    }
+    if (a is Uint8List && b is Uint8List) {
+      return listEquals(a, b);
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_deepEquals(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    if (a is Blob && b is Blob) {
+      return listEquals(a.bytes, b.bytes);
+    }
+    return a == b;
   }
 
   void _attachListeners() {

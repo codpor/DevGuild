@@ -20,9 +20,15 @@ class AuthProvider extends RepositoryNotifier {
   AuthProvider(this._repo) : super(_repo);
 
   // ────────────── State ──────────────
-  UserModel? _currentUser;
-  UserModel? get currentUser =>
-      _currentUser?.isActive == true ? _currentUser : null;
+  String? _currentUserId;
+  UserModel? get currentUser {
+    final id = _currentUserId;
+    if (id == null) return null;
+    final user = _repo.getUserById(id);
+    if (user == null || !user.isActive) return null;
+    return user;
+  }
+
   bool get canManageStudents => currentUser?.role == 'Guru';
 
   // ────────────── User Queries ──────────────
@@ -56,7 +62,7 @@ class AuthProvider extends RepositoryNotifier {
         code: 'ACCOUNT_INACTIVE',
       );
     }
-    _currentUser = user;
+    _currentUserId = user.id;
     _awardBadges(user);
     unawaited(_repo.onUserAuthenticated(user.nis, password));
     notifyListeners();
@@ -92,7 +98,7 @@ class AuthProvider extends RepositoryNotifier {
       role: 'Siswa',
     );
     _repo.addUser(newUser);
-    _currentUser = newUser;
+    _currentUserId = newUser.id;
     unawaited(_repo.onUserAuthenticated(newUser.nis, password));
     notifyListeners();
     return Success(newUser);
@@ -100,7 +106,7 @@ class AuthProvider extends RepositoryNotifier {
 
   /// Logout — hapus session user
   void logout() {
-    _currentUser = null;
+    _currentUserId = null;
     unawaited(_repo.onUserLoggedOut());
     notifyListeners();
   }
@@ -187,17 +193,19 @@ class AuthProvider extends RepositoryNotifier {
 
   /// Cek apakah user bisa membalas tiket (Guru/Mentor/Moderator)
   bool canReplyToTicket() {
-    if (currentUser == null) return false;
-    if (_currentUser!.role == 'Guru') return true;
-    return _currentUser!.activeRole == UserRole.mentor ||
-        _currentUser!.activeRole == UserRole.moderator;
+    final user = currentUser;
+    if (user == null) return false;
+    if (user.role == 'Guru') return true;
+    return user.activeRole == UserRole.mentor ||
+        user.activeRole == UserRole.moderator;
   }
 
   /// Cek apakah user bisa moderasi tiket (Guru/Moderator)
   bool canModerateTicket() {
-    if (currentUser == null) return false;
-    if (_currentUser!.role == 'Guru') return true;
-    return _currentUser!.activeRole == UserRole.moderator;
+    final user = currentUser;
+    if (user == null) return false;
+    if (user.role == 'Guru') return true;
+    return user.activeRole == UserRole.moderator;
   }
 
   List<BadgeProgress> get achievementProgress {
@@ -219,9 +227,10 @@ class AuthProvider extends RepositoryNotifier {
   // Dipanggil oleh provider lain untuk cross-domain updates
 
   void addPoin(int amount) {
-    if (currentUser != null) {
-      _currentUser!.poin += amount;
-      _awardBadges(_currentUser!);
+    final user = currentUser;
+    if (user != null) {
+      user.poin += amount;
+      _awardBadges(user);
       notifyListeners();
     }
   }
@@ -236,22 +245,25 @@ class AuthProvider extends RepositoryNotifier {
   }
 
   void incrementTicketsCreated() {
-    if (currentUser != null) {
-      _currentUser!.ticketsCreated += 1;
+    final user = currentUser;
+    if (user != null) {
+      user.ticketsCreated += 1;
       notifyListeners();
     }
   }
 
   void incrementTicketsAnswered() {
-    if (currentUser != null) {
-      _currentUser!.ticketsAnswered += 1;
+    final user = currentUser;
+    if (user != null) {
+      user.ticketsAnswered += 1;
       notifyListeners();
     }
   }
 
   void addActivity(ActivityItem activity) {
-    if (currentUser != null) {
-      _currentUser!.activities.insert(0, activity);
+    final user = currentUser;
+    if (user != null) {
+      user.activities.insert(0, activity);
       notifyListeners();
     }
   }
