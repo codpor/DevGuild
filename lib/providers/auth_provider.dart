@@ -1,6 +1,8 @@
 // lib/providers/auth_provider.dart
 // Provider khusus autentikasi & manajemen user
 
+import 'dart:async';
+
 import '../repositories/repository_notifier.dart';
 
 import '../models/models.dart';
@@ -56,6 +58,7 @@ class AuthProvider extends RepositoryNotifier {
     }
     _currentUser = user;
     _awardBadges(user);
+    unawaited(_repo.onUserAuthenticated(user.nis, password));
     notifyListeners();
     return Success(user);
   }
@@ -90,6 +93,7 @@ class AuthProvider extends RepositoryNotifier {
     );
     _repo.addUser(newUser);
     _currentUser = newUser;
+    unawaited(_repo.onUserAuthenticated(newUser.nis, password));
     notifyListeners();
     return Success(newUser);
   }
@@ -97,6 +101,7 @@ class AuthProvider extends RepositoryNotifier {
   /// Logout — hapus session user
   void logout() {
     _currentUser = null;
+    unawaited(_repo.onUserLoggedOut());
     notifyListeners();
   }
 

@@ -1,28 +1,45 @@
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import 'theme.dart';
-import 'screens/splash_screen.dart';
 import 'constants/app_strings.dart';
-import 'repositories/local_repository.dart';
-import 'widgets/storage_banner.dart';
+import 'firebase_options.dart';
 import 'providers/auth_provider.dart';
-import 'providers/ticket_provider.dart';
 import 'providers/project_provider.dart';
 import 'providers/role_provider.dart';
+import 'providers/ticket_provider.dart';
+import 'repositories/app_repository.dart';
+import 'repositories/firebase_repository.dart';
+import 'repositories/local_repository.dart';
 import 'router/app_router.dart';
+import 'screens/splash_screen.dart';
+import 'theme.dart';
+import 'widgets/storage_banner.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const DevGuildBootstrap());
 }
 
+Future<AppRepository> _openDefaultRepository() async {
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    return await FirebaseRepository.open();
+  } on UnsupportedError {
+    // Platform belum dikonfigurasi di DefaultFirebaseOptions (mis. Web/Desktop):
+    // gunakan penyimpanan lokal Sembast sebagai fallback.
+    return LocalRepository.open();
+  }
+}
+
 class DevGuildBootstrap extends StatefulWidget {
-  final Future<LocalRepository> Function()? openRepository;
+  final Future<AppRepository> Function()? openRepository;
   const DevGuildBootstrap({super.key, this.openRepository});
 
   @override
@@ -30,7 +47,7 @@ class DevGuildBootstrap extends StatefulWidget {
 }
 
 class _DevGuildBootstrapState extends State<DevGuildBootstrap> {
-  late Future<LocalRepository> _opening;
+  late Future<AppRepository> _opening;
 
   @override
   void initState() {
@@ -39,11 +56,11 @@ class _DevGuildBootstrapState extends State<DevGuildBootstrap> {
   }
 
   void _open() {
-    _opening = (widget.openRepository ?? LocalRepository.open)();
+    _opening = (widget.openRepository ?? _openDefaultRepository)();
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<LocalRepository>(
+  Widget build(BuildContext context) => FutureBuilder<AppRepository>(
     future: _opening,
     builder: (context, snapshot) {
       if (snapshot.hasData) {
@@ -62,7 +79,7 @@ class _DevGuildBootstrapState extends State<DevGuildBootstrap> {
 }
 
 class _AppSession extends StatefulWidget {
-  final LocalRepository repository;
+  final AppRepository repository;
   const _AppSession({required this.repository});
   @override
   State<_AppSession> createState() => _AppSessionState();
@@ -128,7 +145,7 @@ class _AppSessionState extends State<_AppSession> {
 
 class DevGuildApp extends StatelessWidget {
   final GoRouter router;
-  final LocalRepository? repository;
+  final AppRepository? repository;
   const DevGuildApp({super.key, required this.router, this.repository});
 
   @override

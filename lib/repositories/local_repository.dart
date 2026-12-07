@@ -7,9 +7,10 @@ import '../models/app_state.dart';
 import '../storage/app_state_codec.dart';
 import '../storage/open_database.dart';
 import '../storage/state_store.dart';
+import 'app_repository.dart';
 import 'memory_repository.dart';
 
-enum SaveStatus { saved, saving, failed }
+export 'app_repository.dart' show SaveStatus;
 
 class LocalRepository extends MemoryRepository {
   final StateStore _store;
@@ -46,6 +47,10 @@ class LocalRepository extends MemoryRepository {
     }
   }
 
+  @override
+  ValueListenable<SaveStatus> get saveStatusListenable => saveStatus;
+
+  @override
   String get saveErrorMessage => _lastError is StorageConflict
       ? 'Data berubah di jendela lain. Tutup dan buka kembali aplikasi.'
       : 'Perubahan belum tersimpan. Periksa ruang penyimpanan lalu coba lagi.';
@@ -84,6 +89,7 @@ class LocalRepository extends MemoryRepository {
   }
 
   /// Menunggu semua perubahan, termasuk yang datang saat penulisan berlangsung.
+  @override
   Future<void> flush() async {
     if (_closed) throw StateError('Repository sudah ditutup.');
     _startSave();
@@ -95,6 +101,7 @@ class LocalRepository extends MemoryRepository {
     }
   }
 
+  @override
   Future<void> close() async {
     if (_closed) return;
     try {

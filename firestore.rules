@@ -1,0 +1,532 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model (DevGuild)
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (e.g., 'u1'..'u6' or generated ID)
+    // Fields:
+    //   - id: string (required, immutable, == userId, 1..64 chars)
+    //   - nis: string (required, immutable, 1..32 chars)
+    //   - password: string (required, SHA-256 hex hash, 1..128 chars)
+    //   - name: string (required, 1..100 chars)
+    //   - kelas: string (required, 1..50 chars)
+    //   - role: string (required, 'Siswa' | 'Guru')
+    //   - isActive: bool (required)
+    //   - activeRole: string (required, 'mentee' | 'mentor' | 'moderator')
+    //   - poin: int (required, 0..1000000)
+    //   - ticketsCreated: int (required, 0..100000)
+    //   - ticketsAnswered: int (required, 0..100000)
+    //   - profilePhoto: map | null (optional image {name: string, bytes: bytes})
+    //   - badges: list (required, max 50 items)
+    //   - likedProjects: list (required, max 500 items)
+    //   - activities: list (required, max 200 items)
+    //
+    // Collection: tickets
+    // Document ID: {ticketId}
+    // Fields:
+    //   - id: string (required, immutable, == ticketId, 1..64 chars)
+    //   - authorId: string (required, immutable, 1..64 chars)
+    //   - authorName: string (required, 1..100 chars)
+    //   - authorKelas: string (required, 1..50 chars)
+    //   - title: string (required, 1..200 chars)
+    //   - description: string (required, 1..5000 chars)
+    //   - errorCode: string (required, 0..5000 chars)
+    //   - category: string (required, 1..50 chars)
+    //   - attachment: map | null (optional image {name: string, bytes: bytes})
+    //   - status: string (required, 'open' | 'inProgress' | 'solved')
+    //   - createdAt: timestamp (required, immutable)
+    //   - replies: list (required, max 200 items)
+    //
+    // Collection: projects
+    // Document ID: {projectId}
+    // Fields:
+    //   - id: string (required, immutable, == projectId, 1..64 chars)
+    //   - authorId: string (required, immutable, 1..64 chars)
+    //   - authorName: string (required, 1..100 chars)
+    //   - authorKelas: string (required, 1..50 chars)
+    //   - title: string (required, 1..200 chars)
+    //   - description: string (required, 1..5000 chars)
+    //   - category: string (required, 1..50 chars)
+    //   - linkAkses: string (required, 0..500 chars)
+    //   - linkGithub: string (required, 0..500 chars)
+    //   - teamMembers: list (required, max 30 items)
+    //   - teknologi: list (required, max 30 items)
+    //   - screenshot: map | null (optional image {name: string, bytes: bytes})
+    //   - isValidated: bool (required)
+    //   - isRejected: bool (required)
+    //   - guruFeedback: string (required, 0..2000 chars)
+    //   - createdAt: timestamp (required, immutable)
+    //   - likes: int (required, 0..1000000)
+    //
+    // Collection: roleRequests
+    // Document ID: {requestId}
+    // Fields:
+    //   - id: string (required, immutable, == requestId, 1..64 chars)
+    //   - userId: string (required, immutable, 1..64 chars)
+    //   - userName: string (required, 1..100 chars)
+    //   - userKelas: string (required, 1..50 chars)
+    //   - requestedRole: string (required, immutable, 'mentor' | 'moderator')
+    //   - createdAt: timestamp (required, immutable)
+    //   - status: string (required, 'pending' | 'approved' | 'rejected')
+    //   - feedback: string (required, 0..2000 chars)
+    //   - userPoin: int (required, 0..1000000)
+    //   - userProjectCount: int (required, 0..100000)
+    //   - userTicketsAnswered: int (required, 0..100000)
+    //
+    // Collection: replyReports
+    // Document ID: {reportId}
+    // Fields:
+    //   - id: string (required, immutable, == reportId, 1..64 chars)
+    //   - ticketId: string (required, immutable, 1..64 chars)
+    //   - replyId: string (required, immutable, 1..64 chars)
+    //   - ticketTitle: string (required, 1..200 chars)
+    //   - reporterId: string (required, immutable, 1..64 chars)
+    //   - reporterName: string (required, 1..100 chars)
+    //   - authorId: string (required, immutable, 1..64 chars)
+    //   - authorName: string (required, 1..100 chars)
+    //   - replyContent: string (required, 0..5000 chars)
+    //   - reason: string (required, 1..1000 chars)
+    //   - createdAt: timestamp (required, immutable)
+    //   - status: string (required, 'pending' | 'dismissed' | 'removed')
+    //   - feedback: string (required, 0..2000 chars)
+    //   - reviewerId: string (required, 0..64 chars)
+    //   - reviewerName: string (required, 0..100 chars)
+    //   - reviewedAt: timestamp | null (optional)
+    //
+    // Collection: roleRevocations
+    // Document ID: {revocationId}
+    // Fields:
+    //   - id: string (required, immutable, == revocationId, 1..64 chars)
+    //   - userId: string (required, immutable, 1..64 chars)
+    //   - reviewerId: string (required, immutable, 1..64 chars)
+    //   - reviewerName: string (required, 1..100 chars)
+    //   - reason: string (required, 1..1000 chars)
+    //   - revokedRole: string (required, immutable, 'mentee' | 'mentor' | 'moderator')
+    //   - restoredByRequestId: string | null (optional, 0..64 chars)
+    //   - createdAt: timestamp (required, immutable)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Authority check: Guru custom claim or bootstrapped Guru account (NIS 9999).
+    function isGuru() {
+      return isAuthenticated() &&
+        (
+          request.auth.token.role == 'Guru' ||
+          request.auth.token.email == '9999@devguild.app'
+        );
+    }
+
+    // Verifies that the authenticated user owns the user document via <nis>@devguild.app.
+    function isUserSelf(userData) {
+      return isAuthenticated() &&
+        request.auth.token.email != null &&
+        request.auth.token.email == userData.nis + '@devguild.app';
+    }
+
+    // Verifies that a reviewerId corresponds to a Guru or Moderator user document
+    // owned by the currently authenticated Firebase Auth session.
+    function isVerifiedReviewer(reviewerId) {
+      return isAuthenticated() &&
+        reviewerId is string &&
+        reviewerId.size() > 0 &&
+        exists(/databases/$(database)/documents/users/$(reviewerId)) &&
+        get(/databases/$(database)/documents/users/$(reviewerId)).data.nis + '@devguild.app' == request.auth.token.email &&
+        (
+          get(/databases/$(database)/documents/users/$(reviewerId)).data.role == 'Guru' ||
+          get(/databases/$(database)/documents/users/$(reviewerId)).data.activeRole == 'moderator'
+        );
+    }
+
+    // Verifies that a userId corresponds to a user document owned by the
+    // currently authenticated Firebase Auth session.
+    function isVerifiedActor(userId) {
+      return isAuthenticated() &&
+        userId is string &&
+        userId.size() > 0 &&
+        exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.nis + '@devguild.app' == request.auth.token.email;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidIntRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    // Validates optional encoded LocalImage map ({name: string, bytes: bytes}) or null.
+    function isValidImageOrNull(val) {
+      return val == null || (
+        val is map &&
+        val.keys().hasOnly(['name', 'bytes']) &&
+        val.keys().hasAll(['name', 'bytes']) &&
+        isValidString(val.name, 1, 255) &&
+        val.bytes is bytes &&
+        val.bytes.size() <= 900000
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      let allowed = [
+        'id', 'nis', 'password', 'name', 'kelas', 'role', 'isActive',
+        'activeRole', 'poin', 'ticketsCreated', 'ticketsAnswered',
+        'profilePhoto', 'badges', 'likedProjects', 'activities'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.id, 1, 64) && data.id == userId &&
+        isValidString(data.nis, 1, 32) &&
+        isValidString(data.password, 1, 128) &&
+        isValidString(data.name, 1, 100) &&
+        isValidString(data.kelas, 1, 50) &&
+        data.role in ['Siswa', 'Guru'] &&
+        data.isActive is bool &&
+        data.activeRole in ['mentee', 'mentor', 'moderator'] &&
+        isValidIntRange(data.poin, 0, 1000000) &&
+        isValidIntRange(data.ticketsCreated, 0, 100000) &&
+        isValidIntRange(data.ticketsAnswered, 0, 100000) &&
+        isValidImageOrNull(data.profilePhoto) &&
+        isValidList(data.badges, 50) &&
+        isValidList(data.likedProjects, 500) &&
+        isValidList(data.activities, 200);
+    }
+
+    function isValidTicket(data, ticketId) {
+      let allowed = [
+        'id', 'authorId', 'authorName', 'authorKelas', 'title',
+        'description', 'errorCode', 'category', 'attachment',
+        'status', 'createdAt', 'replies'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.id, 1, 64) && data.id == ticketId &&
+        isValidString(data.authorId, 1, 64) &&
+        isValidString(data.authorName, 1, 100) &&
+        isValidString(data.authorKelas, 1, 50) &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.description, 1, 5000) &&
+        isValidString(data.errorCode, 0, 5000) &&
+        isValidString(data.category, 1, 50) &&
+        isValidImageOrNull(data.attachment) &&
+        data.status in ['open', 'inProgress', 'solved'] &&
+        data.createdAt is timestamp &&
+        isValidList(data.replies, 200);
+    }
+
+    function isValidProject(data, projectId) {
+      let allowed = [
+        'id', 'authorId', 'authorName', 'authorKelas', 'title',
+        'description', 'category', 'linkAkses', 'linkGithub',
+        'teamMembers', 'teknologi', 'screenshot', 'isValidated',
+        'isRejected', 'guruFeedback', 'createdAt', 'likes'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.id, 1, 64) && data.id == projectId &&
+        isValidString(data.authorId, 1, 64) &&
+        isValidString(data.authorName, 1, 100) &&
+        isValidString(data.authorKelas, 1, 50) &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.description, 1, 5000) &&
+        isValidString(data.category, 1, 50) &&
+        isValidString(data.linkAkses, 0, 500) &&
+        isValidString(data.linkGithub, 0, 500) &&
+        isValidList(data.teamMembers, 30) &&
+        isValidList(data.teknologi, 30) &&
+        isValidImageOrNull(data.screenshot) &&
+        data.isValidated is bool &&
+        data.isRejected is bool &&
+        isValidString(data.guruFeedback, 0, 2000) &&
+        data.createdAt is timestamp &&
+        isValidIntRange(data.likes, 0, 1000000);
+    }
+
+    function isValidRoleRequest(data, requestId) {
+      let allowed = [
+        'id', 'userId', 'userName', 'userKelas', 'requestedRole',
+        'createdAt', 'status', 'feedback', 'userPoin',
+        'userProjectCount', 'userTicketsAnswered'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.id, 1, 64) && data.id == requestId &&
+        isValidString(data.userId, 1, 64) &&
+        isValidString(data.userName, 1, 100) &&
+        isValidString(data.userKelas, 1, 50) &&
+        data.requestedRole in ['mentor', 'moderator'] &&
+        data.createdAt is timestamp &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isValidString(data.feedback, 0, 2000) &&
+        isValidIntRange(data.userPoin, 0, 1000000) &&
+        isValidIntRange(data.userProjectCount, 0, 100000) &&
+        isValidIntRange(data.userTicketsAnswered, 0, 100000);
+    }
+
+    function isValidReplyReport(data, reportId) {
+      let allowed = [
+        'id', 'ticketId', 'replyId', 'ticketTitle', 'reporterId',
+        'reporterName', 'authorId', 'authorName', 'replyContent',
+        'reason', 'createdAt', 'status', 'feedback', 'reviewerId',
+        'reviewerName', 'reviewedAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.id, 1, 64) && data.id == reportId &&
+        isValidString(data.ticketId, 1, 64) &&
+        isValidString(data.replyId, 1, 64) &&
+        isValidString(data.ticketTitle, 1, 200) &&
+        isValidString(data.reporterId, 1, 64) &&
+        isValidString(data.reporterName, 1, 100) &&
+        isValidString(data.authorId, 1, 64) &&
+        isValidString(data.authorName, 1, 100) &&
+        isValidString(data.replyContent, 0, 5000) &&
+        isValidString(data.reason, 1, 1000) &&
+        data.createdAt is timestamp &&
+        data.status in ['pending', 'dismissed', 'removed'] &&
+        isValidString(data.feedback, 0, 2000) &&
+        isValidString(data.reviewerId, 0, 64) &&
+        isValidString(data.reviewerName, 0, 100) &&
+        (data.reviewedAt == null || data.reviewedAt is timestamp);
+    }
+
+    function isValidRoleRevocation(data, revocationId) {
+      let allowed = [
+        'id', 'userId', 'reviewerId', 'reviewerName', 'reason',
+        'revokedRole', 'restoredByRequestId', 'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.id, 1, 64) && data.id == revocationId &&
+        isValidString(data.userId, 1, 64) &&
+        isValidString(data.reviewerId, 1, 64) &&
+        isValidString(data.reviewerName, 1, 100) &&
+        isValidString(data.reason, 1, 1000) &&
+        data.revokedRole in ['mentee', 'mentor', 'moderator'] &&
+        (data.restoredByRequestId == null || isValidString(data.restoredByRequestId, 1, 64)) &&
+        data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Users collection:
+    // - Read is allowed so NIS lookup and app boot cache work before Firebase Auth sign-in
+    //   (passwords are SHA-256 hashed; for stricter PII isolation in production, move NIS
+    //   lookup to a Cloud Function and restrict reads to isUserSelf(resource.data) || isGuru()).
+    // - Create allows initial demo seeding (u1..u6) once when documents do not yet exist,
+    //   or authenticated registration where non-Guru users can only create Siswa/mentee accounts.
+    // - Update prevents privilege escalation (role, activeRole, isActive require Guru).
+    match /users/{userId} {
+      allow read: if true;
+
+      allow create: if isValidUser(request.resource.data, userId) && (
+        (
+          userId in ['u1', 'u2', 'u3', 'u4', 'u5', 'u6'] &&
+          !exists(/databases/$(database)/documents/users/$(userId)) &&
+          (userId == 'u1' ? request.resource.data.nis == '9999' : request.resource.data.role == 'Siswa')
+        ) || (
+          isAuthenticated() && (
+            isGuru() || (
+              isUserSelf(request.resource.data) &&
+              request.resource.data.role == 'Siswa' &&
+              request.resource.data.activeRole == 'mentee' &&
+              request.resource.data.isActive == true
+            )
+          )
+        )
+      );
+
+      allow update: if isAuthenticated() &&
+        isValidUser(request.resource.data, userId) &&
+        areImmutableFieldsUnchanged(['id', 'nis']) && (
+          isGuru() || (
+            areImmutableFieldsUnchanged(['role', 'activeRole', 'isActive']) && (
+              isUserSelf(resource.data) ||
+              // Allow another authenticated user to award reply points/badges/activities
+              // (e.g., ticket author accepting a reply) without modifying profile/credentials.
+              request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['poin', 'ticketsAnswered', 'badges', 'activities'])
+            )
+          )
+        );
+
+      allow delete: if isGuru();
+    }
+
+    // Tickets collection:
+    // - Read is allowed for app boot & public Q&A feed.
+    // - Create allows initial demo seeding (t1..t4) once when missing, or authenticated users.
+    // - Update requires authentication; non-authors can only add/update replies & status.
+    match /tickets/{ticketId} {
+      allow read: if true;
+
+      allow create: if isValidTicket(request.resource.data, ticketId) && (
+        (
+          ticketId in ['t1', 't2', 't3', 't4'] &&
+          !exists(/databases/$(database)/documents/tickets/$(ticketId))
+        ) || (
+          isAuthenticated() &&
+          (isGuru() || isVerifiedActor(request.resource.data.authorId))
+        )
+      );
+
+      allow update: if isAuthenticated() &&
+        isValidTicket(request.resource.data, ticketId) &&
+        areImmutableFieldsUnchanged(['id', 'authorId', 'createdAt']) && (
+          isGuru() ||
+          isVerifiedActor(resource.data.authorId) ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies', 'status'])
+        );
+
+      allow delete: if isGuru() || isVerifiedActor(resource.data.authorId);
+    }
+
+    // Projects collection:
+    // - Read is allowed for app boot & showcase feed.
+    // - Create allows initial demo seeding (p1..p4) once when missing, or authenticated authors
+    //   (non-Guru authors must start with isValidated == false, isRejected == false, likes == 0).
+    // - Update requires authentication; only Guru can change validation/rejection/feedback;
+    //   non-author authenticated users can only toggle likes by +/- 1.
+    match /projects/{projectId} {
+      allow read: if true;
+
+      allow create: if isValidProject(request.resource.data, projectId) && (
+        (
+          projectId in ['p1', 'p2', 'p3', 'p4'] &&
+          !exists(/databases/$(database)/documents/projects/$(projectId))
+        ) || (
+          isAuthenticated() && (
+            isGuru() || (
+              isVerifiedActor(request.resource.data.authorId) &&
+              request.resource.data.isValidated == false &&
+              request.resource.data.isRejected == false &&
+              request.resource.data.likes == 0
+            )
+          )
+        )
+      );
+
+      allow update: if isAuthenticated() &&
+        isValidProject(request.resource.data, projectId) &&
+        areImmutableFieldsUnchanged(['id', 'authorId', 'createdAt']) && (
+          isGuru() || (
+            areImmutableFieldsUnchanged(['isValidated', 'isRejected', 'guruFeedback']) && (
+              isVerifiedActor(resource.data.authorId) || (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']) &&
+                math.abs(request.resource.data.likes - resource.data.likes) == 1
+              )
+            )
+          )
+        );
+
+      allow delete: if isGuru() || isVerifiedActor(resource.data.authorId);
+    }
+
+    // Role Requests collection:
+    // - Authenticated users can create pending requests for their own userId.
+    // - Only Guru can approve/reject requests and write feedback.
+    match /roleRequests/{requestId} {
+      allow read: if true;
+
+      allow create: if isAuthenticated() &&
+        isValidRoleRequest(request.resource.data, requestId) &&
+        isVerifiedActor(request.resource.data.userId) &&
+        request.resource.data.status == 'pending';
+
+      allow update: if isAuthenticated() &&
+        isValidRoleRequest(request.resource.data, requestId) &&
+        areImmutableFieldsUnchanged(['id', 'userId', 'requestedRole', 'createdAt']) &&
+        isGuru() && (
+          resource.data.status == 'pending' &&
+          request.resource.data.status in ['approved', 'rejected']
+        );
+
+      allow delete: if isGuru();
+    }
+
+    // Reply Reports collection:
+    // - Authenticated users can submit pending reports for their own reporterId.
+    // - Only Guru or a verified Moderator can review (dismiss/remove) reports.
+    match /replyReports/{reportId} {
+      allow read: if true;
+
+      allow create: if isAuthenticated() &&
+        isValidReplyReport(request.resource.data, reportId) &&
+        isVerifiedActor(request.resource.data.reporterId) &&
+        request.resource.data.status == 'pending';
+
+      allow update: if isAuthenticated() &&
+        isValidReplyReport(request.resource.data, reportId) &&
+        areImmutableFieldsUnchanged([
+          'id', 'ticketId', 'replyId', 'reporterId', 'authorId', 'createdAt'
+        ]) &&
+        (isGuru() || isVerifiedReviewer(request.resource.data.reviewerId)) &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['dismissed', 'removed'];
+
+      allow delete: if isGuru();
+    }
+
+    // Role Revocations collection:
+    // - Only Guru or a verified Moderator can create revocation records.
+    // - Only Guru can update (e.g., setting restoredByRequestId upon re-approval).
+    match /roleRevocations/{revocationId} {
+      allow read: if true;
+
+      allow create: if isAuthenticated() &&
+        isValidRoleRevocation(request.resource.data, revocationId) &&
+        (isGuru() || isVerifiedReviewer(request.resource.data.reviewerId));
+
+      allow update: if isAuthenticated() &&
+        isValidRoleRevocation(request.resource.data, revocationId) &&
+        areImmutableFieldsUnchanged([
+          'id', 'userId', 'reviewerId', 'revokedRole', 'createdAt'
+        ]) &&
+        isGuru();
+
+      allow delete: if isGuru();
+    }
+  }
+}
