@@ -249,8 +249,16 @@ class FirebaseRepository extends MemoryRepository {
     Map<String, Map<String, Map<String, dynamic>>> previous,
     Map<String, Map<String, Map<String, dynamic>>> next,
   ) async {
-    final batch = _firestore.batch();
+    var batch = _firestore.batch();
     var ops = 0;
+
+    Future<void> flushIfFull() async {
+      if (ops >= 450) {
+        await batch.commit();
+        batch = _firestore.batch();
+        ops = 0;
+      }
+    }
 
     for (final entry in next.entries) {
       final collection = entry.key;
@@ -262,6 +270,19 @@ class FirebaseRepository extends MemoryRepository {
         if (prevData == null || !_deepEquals(prevData, docData)) {
           batch.set(_firestore.collection(collection).doc(docId), docData);
           ops++;
+          await flushIfFull();
+        }
+      }
+    }
+
+    for (final entry in previous.entries) {
+      final collection = entry.key;
+      final nextDocs = next[collection] ?? const {};
+      for (final docId in entry.value.keys) {
+        if (!nextDocs.containsKey(docId)) {
+          batch.delete(_firestore.collection(collection).doc(docId));
+          ops++;
+          await flushIfFull();
         }
       }
     }
